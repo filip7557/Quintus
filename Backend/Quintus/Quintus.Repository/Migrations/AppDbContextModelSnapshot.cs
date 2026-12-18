@@ -64,6 +64,24 @@ namespace Quintus.Repository.Migrations
                     b.ToTable("Appointments");
                 });
 
+            modelBuilder.Entity("Quintus.Model.Entities.AppointmentOwner", b =>
+                {
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AppointmentId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AppointmentOwners");
+                });
+
             modelBuilder.Entity("Quintus.Model.Entities.Certificate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -797,6 +815,25 @@ namespace Quintus.Repository.Migrations
                     b.Navigation("CreatedByUser");
                 });
 
+            modelBuilder.Entity("Quintus.Model.Entities.AppointmentOwner", b =>
+                {
+                    b.HasOne("Quintus.Model.Entities.Appointment", "Appointment")
+                        .WithMany("Owners")
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Quintus.Model.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Quintus.Model.Entities.EmailVerificationToken", b =>
                 {
                     b.HasOne("Quintus.Model.Entities.User", "User")
@@ -916,6 +953,11 @@ namespace Quintus.Repository.Migrations
                     b.HasOne("Quintus.Model.Entities.Offer", null)
                         .WithMany("Items")
                         .HasForeignKey("OfferId");
+                });
+
+            modelBuilder.Entity("Quintus.Model.Entities.Appointment", b =>
+                {
+                    b.Navigation("Owners");
                 });
 
             modelBuilder.Entity("Quintus.Model.Entities.Estimate", b =>

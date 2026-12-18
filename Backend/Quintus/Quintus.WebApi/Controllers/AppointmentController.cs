@@ -65,12 +65,12 @@ namespace Quintus.WebAPI.Controllers
         }
 
         [Authorize(Roles = "Admin,Owner")]
-        [HttpPut("{appointmentId:guid}/owner")]
-        public async Task<IActionResult> TransferOwnership(Guid appointmentId, [FromBody] AppointmentOwnerUpdateRequest request)
+        [HttpPut("{appointmentId:guid}/owners")]
+        public async Task<IActionResult> SetOwners(Guid appointmentId, [FromBody] AppointmentOwnersUpdateRequest request)
         {
             try
             {
-                var updated = await _appointmentService.TransferOwnershipAsync(appointmentId, request.OwnerUserId);
+                var updated = await _appointmentService.SetOwnersAsync(appointmentId, request.OwnerUserIds);
                 return updated ? NoContent() : NotFound();
             }
             catch (ArgumentException ex)

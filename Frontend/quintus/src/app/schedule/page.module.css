@@ -151,6 +151,7 @@
 }
 .pendingList { display: grid; gap: 8px; }
 .pendingItem {
+  position: relative;
   display: grid;
   gap: 2px;
   padding: 10px 12px;
@@ -164,7 +165,14 @@
 }
 .pendingItem strong { font-size: .9rem; }
 .pendingNotes { color: rgba(255,255,255,.75); font-size: .78rem; }
-.pendingItem small { color: rgba(255,255,255,.6); font-size: .72rem; }
+.pendingItem small {
+  color: rgba(255,255,255,.6);
+  font-size: .72rem;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ===== CALENDAR GRID ===== */
 .grid {
@@ -213,6 +221,7 @@
 
 /* ===== APPOINTMENTS ===== */
 .appointment {
+  position: relative;
   display: grid;
   gap: 3px;
   padding: 10px;
@@ -233,6 +242,63 @@
 .appointment strong { font-size: .9rem; }
 .appointment small,
 .time { color: rgba(255,255,255,.75); font-size: .75rem; }
+.appointment small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Joint (multi-owner) terms: the card keeps the normal calm background tint
+   (blended average of owner colors via --appointment-color), and the left edge
+   becomes a vivid vertical gradient strip of the owners' raw colors. */
+.joint { border-left-color: transparent; }
+.joint::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 4px;
+  background: var(--joint-strip);
+  pointer-events: none;
+}
+.appointment.joint::before { border-radius: 8px 0 0 8px; }
+.pendingItem.joint::before { border-radius: 8px 0 0 8px; }
+
+/* Joint terms — overlapping avatar-style initial badges (one circle per owner,
+   in owner order, matching the left strip and gradient segments) */
+.ownerBadges {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 3px;
+}
+.ownerBadgesIcon { flex: 0 0 auto; margin-right: 6px; color: rgba(255,255,255,.75); }
+.ownerBadge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  font-size: .6rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,.65);
+  box-shadow: 0 0 0 2px #182025;
+}
+.ownerBadge + .ownerBadge { margin-left: -7px; }
+.ownerBadgeMore { margin-left: 6px; font-size: .65rem; color: rgba(255,255,255,.7); }
+.ownerColorDot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  border: 1px solid rgba(255,255,255,.35);
+  vertical-align: -1px;
+}
 
 /* ===== CREATE ACTIONS ===== */
 .createActions {
@@ -1056,6 +1122,7 @@
     padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
   .mobileAppointmentCard {
+    position: relative;
     display: grid;
     gap: 4px;
     padding: 14px 16px;
@@ -1108,7 +1175,13 @@
     font-size: .75rem;
     color: rgba(255,255,255,.5);
     margin-top: 2px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
+  .mobileAppointmentCard.joint::before { border-radius: 12px 0 0 12px; }
 }
 
 /* Hover-capable devices: subtle lift on appointment cards */

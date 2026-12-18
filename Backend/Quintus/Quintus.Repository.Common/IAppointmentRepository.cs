@@ -15,5 +15,9 @@ namespace Quintus.Repository.Common
         Task<bool> UpdateAsync(Appointment appointment);
 
         Task<bool> DeleteAsync(Appointment appointment);
+
+        Task AddOwnerAsync(Guid appointmentId, Guid userId);
+
+        Task SetOwnersAsync(Guid appointmentId, List<Guid> ownerUserIds);
     }
 }

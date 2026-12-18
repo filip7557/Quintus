@@ -54,7 +54,11 @@ namespace Quintus.Service
                 EndAt = request.EndAt?.ToUniversalTime(),
                 RepeatUntil = request.RepeatUntil?.ToUniversalTime(),
                 Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
-                CreatedByUserId = currentUser.Id.Value
+                CreatedByUserId = currentUser.Id.Value,
+                Owners = new List<AppointmentOwner>
+                {
+                    new() { UserId = currentUser.Id.Value, AssignedAt = DateTime.UtcNow }
+                }
             };
 
             var savedAppointment = await _appointmentRepository.AddAsync(appointment);
@@ -79,8 +83,10 @@ namespace Quintus.Service
             var wasPending = appointment.StartAt == null;
             var isAdminOrOwner = string.Equals(currentUser.Role?.Name, "Admin", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(currentUser.Role?.Name, "Owner", StringComparison.OrdinalIgnoreCase);
-            if (!wasPending && !isAdminOrOwner && appointment.CreatedByUserId != currentUser.Id.Value)
-                throw new UnauthorizedAccessException("Samo autor može uređivati termin.");
+            var isOwner = appointment.Owners.Any(owner => owner.UserId == currentUser.Id.Value) ||
+                appointment.CreatedByUserId == currentUser.Id.Value;
+            if (!wasPending && !isAdminOrOwner && !isOwner)
+                throw new UnauthorizedAccessException("Samo vlasnik može uređivati termin.");
             if (wasPending && !request.StartAt.HasValue)
                 throw new ArgumentException("Za dovršetak termina potrebno je unijeti datum i vrijeme početka.");
 
@@ -103,6 +109,10 @@ namespace Quintus.Service
             if (!updated)
                 return null;
 
+            // Completing a pending appointment makes the completing user a co-owner.
+            if (wasPending && startAt.HasValue)
+                await _appointmentRepository.AddOwnerAsync(appointmentId, currentUser.Id.Value);
+
             await _pushNotificationService.EnqueueAppointmentChangeAsync(
                 PushNotificationEventType.AppointmentUpdated,
                 currentUser.Id.Value,
@@ -111,20 +121,26 @@ namespace Quintus.Service
             return updatedAppointment == null ? null : ToResponse(updatedAppointment);
         }
 
-        public async Task<bool> TransferOwnershipAsync(Guid appointmentId, Guid ownerUserId)
+        public async Task<bool> SetOwnersAsync(Guid appointmentId, List<Guid> ownerUserIds)
         {
             var appointment = await _appointmentRepository.GetByIdAsync(appointmentId);
             if (appointment == null)
                 return false;
 
-            var newOwner = await _userRepository.GetUserByIdAsync(ownerUserId);
-            var roleName = newOwner?.Role?.Name;
-            if (!string.Equals(roleName, "Owner", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(roleName, "Worker", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("Vlasnik termina mora biti Owner ili Worker korisnik.");
+            var distinctOwnerIds = ownerUserIds.Distinct().ToList();
+            if (distinctOwnerIds.Count == 0)
+                throw new ArgumentException("Termin mora imati barem jednog vlasnika.");
 
-            appointment.CreatedByUserId = ownerUserId;
-            await _appointmentRepository.UpdateAsync(appointment);
+            foreach (var ownerUserId in distinctOwnerIds)
+            {
+                var owner = await _userRepository.GetUserByIdAsync(ownerUserId);
+                var roleName = owner?.Role?.Name;
+                if (!string.Equals(roleName, "Owner", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(roleName, "Worker", StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException("Vlasnik termina mora biti Owner ili Worker korisnik.");
+            }
+
+            await _appointmentRepository.SetOwnersAsync(appointmentId, distinctOwnerIds);
             return true;
         }
 
@@ -141,8 +157,10 @@ namespace Quintus.Service
             var isAdmin = string.Equals(currentUser.Role?.Name, "Admin", StringComparison.OrdinalIgnoreCase);
             var isAdminOrOwner = isAdmin || string.Equals(currentUser.Role?.Name, "Owner", StringComparison.OrdinalIgnoreCase);
             var isPending = appointment.StartAt == null;
-            if (!isPending && !isAdminOrOwner && appointment.CreatedByUserId != currentUser.Id.Value)
-                throw new UnauthorizedAccessException("Samo autor, Owner ili Admin može obrisati termin.");
+            var isOwner = appointment.Owners.Any(owner => owner.UserId == currentUser.Id.Value) ||
+                appointment.CreatedByUserId == currentUser.Id.Value;
+            if (!isPending && !isAdminOrOwner && !isOwner)
+                throw new UnauthorizedAccessException("Samo vlasnik, Owner ili Admin može obrisati termin.");
 
             var deleted = await _appointmentRepository.DeleteAsync(appointment);
             if (deleted)
@@ -175,6 +193,19 @@ namespace Quintus.Service
                 CreatedByColor = creator == null || string.IsNullOrWhiteSpace(creator.Color)
                     ? "#91120c"
                     : creator.Color,
+                Owners = appointment.Owners
+                    .OrderBy(owner => owner.AssignedAt)
+                    .Select(owner => new AppointmentOwnerResponse
+                    {
+                        UserId = owner.UserId,
+                        Name = owner.User == null
+                            ? "Nepoznati korisnik"
+                            : $"{owner.User.FirstName} {owner.User.LastName}".Trim(),
+                        Color = owner.User == null || string.IsNullOrWhiteSpace(owner.User.Color)
+                            ? "#91120c"
+                            : owner.User.Color
+                    })
+                    .ToList(),
                 CreatedAt = appointment.CreatedAt,
                 UpdatedAt = appointment.UpdatedAt
             };

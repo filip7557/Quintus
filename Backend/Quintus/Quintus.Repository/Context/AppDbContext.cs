@@ -21,6 +21,7 @@ namespace Quintus.Repository.Context
         public DbSet<Offer> Offers => Set<Offer>();
         public DbSet<UnitOfMeasurement> UnitsOfMeasurement => Set<UnitOfMeasurement>();
         public DbSet<Appointment> Appointments => Set<Appointment>();
+        public DbSet<AppointmentOwner> AppointmentOwners => Set<AppointmentOwner>();
         public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
         public DbSet<PushNotificationJob> PushNotificationJobs => Set<PushNotificationJob>();
         public DbSet<StorageJob> StorageJobs => Set<StorageJob>();
@@ -61,6 +62,16 @@ namespace Quintus.Repository.Context
 
             modelBuilder.Entity<Appointment>()
                 .HasIndex(appointment => appointment.StartAt);
+
+            modelBuilder.Entity<AppointmentOwner>(owner =>
+            {
+                owner.HasKey(o => new { o.AppointmentId, o.UserId });
+                owner.HasOne(o => o.Appointment).WithMany(a => a.Owners)
+                    .HasForeignKey(o => o.AppointmentId).OnDelete(DeleteBehavior.Cascade);
+                owner.HasOne(o => o.User).WithMany()
+                    .HasForeignKey(o => o.UserId).OnDelete(DeleteBehavior.Restrict);
+                owner.HasIndex(o => o.UserId);
+            });
 
             modelBuilder.Entity<PushSubscription>()
                 .HasOne(subscription => subscription.User)

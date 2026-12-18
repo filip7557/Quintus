@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Users } from "lucide-react";
 import NavBar from "@/components/NavBar/NavBar";
 import useLockBodyScroll from "@/hooks/useLockBodyScroll";
 import { getCurrentUser } from "@/services/authService";
@@ -11,8 +12,8 @@ import {
   getAppointmentById,
   getAppointments,
   getPendingAppointments,
-  transferAppointmentOwner,
   updateAppointment,
+  updateAppointmentOwners,
 } from "@/services/appointmentService";
 import { getAppointmentOwners } from "@/services/userAdminService";
 import { canUseSchedule, isAdminOrOwner } from "@/lib/authz";
@@ -143,7 +144,128 @@ function normalize(item) {
     createdByUserId: item?.createdByUserId ?? item?.CreatedByUserId,
     createdByName: item?.createdByName ?? item?.CreatedByName ?? "",
     createdByColor: item?.createdByColor ?? item?.CreatedByColor ?? "#91120c",
+    owners: (Array.isArray(item?.owners ?? item?.Owners) ? item.owners ?? item.Owners : []).map(
+      (owner) => ({
+        userId: owner?.userId ?? owner?.UserId,
+        name: owner?.name ?? owner?.Name ?? "",
+        color: owner?.color ?? owner?.Color ?? "#91120c",
+      }),
+    ),
   };
+}
+
+// Owners of a term; falls back to the creator for payloads without the owners list.
+function getOwners(appointment) {
+  if (appointment?.owners?.length) return appointment.owners;
+  return [
+    {
+      userId: appointment?.createdByUserId,
+      name: appointment?.createdByName ?? "",
+      color: appointment?.createdByColor ?? "#91120c",
+    },
+  ];
+}
+
+function isJointAppointment(appointment) {
+  return getOwners(appointment).length > 1;
+}
+
+function isAppointmentOwner(appointment, user) {
+  const currentId = String(user?.id ?? user?.Id ?? "").toLowerCase();
+  if (!currentId) return false;
+  return getOwners(appointment).some(
+    (owner) => String(owner.userId ?? "").toLowerCase() === currentId,
+  );
+}
+
+function ownerNames(appointment) {
+  return getOwners(appointment)
+    .map((owner) => owner.name)
+    .filter(Boolean);
+}
+
+function ownerNamesLabel(appointment) {
+  return ownerNames(appointment).join(", ");
+}
+
+function initialsOf(name) {
+  return String(name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+function hexToRgb(hex) {
+  const value = String(hex || "").replace("#", "");
+  const n = parseInt(value.length === 3 ? value.split("").map((c) => c + c).join("") : value, 16);
+  return Number.isNaN(n) ? null : { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function averageHexColor(colors) {
+  const rgbs = colors.map(hexToRgb).filter(Boolean);
+  if (!rgbs.length) return "#91120c";
+  const avg = rgbs.reduce((acc, c) => ({ r: acc.r + c.r, g: acc.g + c.g, b: acc.b + c.b }), { r: 0, g: 0, b: 0 });
+  const to2 = (v) => Math.round(v / rgbs.length).toString(16).padStart(2, "0");
+  return `#${to2(avg.r)}${to2(avg.g)}${to2(avg.b)}`;
+}
+
+// Joint terms: the card keeps the normal calm tint, but blended from the AVERAGE
+// of the owners' colors (so the background stays easy on the eyes), while the
+// vivid per-owner colors live in the left-edge strip (--joint-strip) and badges.
+function appointmentJointStyle(appointment) {
+  const owners = getOwners(appointment);
+  if (owners.length <= 1) return {};
+  const colors = owners.map((owner) => owner.color || "#91120c");
+  const average = averageHexColor(colors);
+  return {
+    "--appointment-color": average,
+    "--pending-color": average,
+    "--joint-strip": `linear-gradient(180deg, ${colors.join(", ")})`,
+  };
+}
+
+// Colored initial badges for joint terms — overlapping avatar stack, one circle
+// per owner, in owner order (matching the left-edge strip and gradient segments).
+function OwnerBadges({ appointment }) {
+  const owners = getOwners(appointment);
+  if (owners.length <= 1) return null;
+  const visible = owners.slice(0, 4);
+  return (
+    <span className={styles.ownerBadges}>
+      <Users size={13} className={styles.ownerBadgesIcon} aria-hidden="true" />
+      {visible.map((owner) => (
+        <span
+          key={owner.userId}
+          className={styles.ownerBadge}
+          style={{ backgroundColor: owner.color }}
+          title={owner.name}
+        >
+          {initialsOf(owner.name)}
+        </span>
+      ))}
+      {owners.length > visible.length ? (
+        <span className={styles.ownerBadgeMore}>
+          +{owners.length - visible.length}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function ownerCaption(appointment) {
+  if (isJointAppointment(appointment)) {
+    return `Zajednički: ${ownerNamesLabel(appointment)}`;
+  }
+  return appointment.createdByName;
+}
+
+function appointmentTooltip(appointment, editable) {
+  if (isJointAppointment(appointment)) {
+    return `Zajednički termin: ${ownerNamesLabel(appointment)}`;
+  }
+  return editable ? "Uredi termin" : "Termin drugog korisnika";
 }
 
 function occursOnDay(appointment, dayKey) {
@@ -486,9 +608,7 @@ export default function SchedulePage() {
     const end = dateTimeValue(appointment.endAt);
     const repeatUntil = dateTimeValue(appointment.repeatUntil);
     const isPending = !appointment.startAt;
-    const isOwner =
-      String(appointment.createdByUserId).toLowerCase() ===
-      String(currentUser?.id ?? currentUser?.Id).toLowerCase();
+    const isOwner = isAppointmentOwner(appointment, currentUser);
     const editable = isPending || isOwner || isAdminOrOwner(currentUser);
     const canDelete = isPending || isOwner || isAdminOrOwner(currentUser);
     setForm({
@@ -503,6 +623,7 @@ export default function SchedulePage() {
       readOnly: !editable,
       isPending,
       createdByName: appointment.createdByName,
+      owners: getOwners(appointment),
     });
   };
 
@@ -549,11 +670,14 @@ export default function SchedulePage() {
   const openOwnerTransfer = async () => {
     if (!form?.id) return;
     setError("");
+    const currentOwnerIds = (form.owners ?? []).map((owner) =>
+      String(owner.userId),
+    );
     setOwnerTransfer({
       appointmentId: form.id,
       title: form.title,
       candidates: [],
-      ownerUserId: "",
+      ownerUserIds: currentOwnerIds,
     });
     setLoadingOwnerTransfer(true);
     const response = await getAppointmentOwners();
@@ -564,6 +688,7 @@ export default function SchedulePage() {
         id: user?.id ?? user?.Id,
         firstName: user?.firstName ?? user?.FirstName ?? "",
         lastName: user?.lastName ?? user?.LastName ?? "",
+        color: user?.color ?? user?.Color ?? "#91120c",
         role:
           user?.role?.name ??
           user?.role?.Name ??
@@ -581,16 +706,27 @@ export default function SchedulePage() {
     setLoadingOwnerTransfer(false);
   };
 
+  const toggleOwnerCandidate = (candidateId) => {
+    setOwnerTransfer((transfer) => {
+      if (!transfer) return transfer;
+      const id = String(candidateId);
+      const selected = transfer.ownerUserIds.includes(id)
+        ? transfer.ownerUserIds.filter((ownerId) => ownerId !== id)
+        : [...transfer.ownerUserIds, id];
+      return { ...transfer, ownerUserIds: selected };
+    });
+  };
+
   const confirmOwnerTransfer = async () => {
-    if (!ownerTransfer?.ownerUserId) {
-      setError("Odaberite novog vlasnika termina.");
+    if (!ownerTransfer?.ownerUserIds?.length) {
+      setError("Odaberite barem jednog vlasnika termina.");
       return;
     }
     setSavingOwnerTransfer(true);
     setError("");
-    const response = await transferAppointmentOwner(
+    const response = await updateAppointmentOwners(
       ownerTransfer.appointmentId,
-      ownerTransfer.ownerUserId,
+      ownerTransfer.ownerUserIds,
     );
     if (response?.status >= 200 && response.status < 300) {
       const updated = await getAppointmentById(ownerTransfer.appointmentId);
@@ -792,23 +928,19 @@ export default function SchedulePage() {
       ) : (
         <div className={styles.mobileDayList}>
           {mobileDayAppointments.map((appointment) => {
-            const editable =
-              String(appointment.createdByUserId).toLowerCase() ===
-              String(
-                currentUser?.id ?? currentUser?.Id,
-              ).toLowerCase();
+            const editable = isAppointmentOwner(appointment, currentUser);
+            const owners = getOwners(appointment);
             return (
               <button
                 type="button"
                 key={appointment.id}
-                className={styles.mobileAppointmentCard}
+                className={`${styles.mobileAppointmentCard} ${isJointAppointment(appointment) ? styles.joint : ""}`}
                 style={{
-                  "--appointment-color": appointment.createdByColor,
+                  "--appointment-color": owners[0]?.color ?? appointment.createdByColor,
+                  ...appointmentJointStyle(appointment),
                 }}
                 onClick={() => openEdit(appointment)}
-                title={
-                  editable ? "Uredi termin" : "Termin drugog korisnika"
-                }
+                title={appointmentTooltip(appointment, editable)}
               >
                 <span className={styles.mobileAppointmentTime}>
                   {localTime(appointment.startAt)}
@@ -825,8 +957,9 @@ export default function SchedulePage() {
                   </span>
                 ) : null}
                 <small className={styles.mobileAppointmentCreator}>
-                  {appointment.createdByName}
+                  {ownerCaption(appointment)}
                 </small>
+                <OwnerBadges appointment={appointment} />
               </button>
             );
           })}
@@ -865,28 +998,22 @@ export default function SchedulePage() {
                 occursOnDay(appointment, day.key),
               )
               .map((appointment) => {
-                const editable =
-                  String(appointment.createdByUserId).toLowerCase() ===
-                  String(
-                    currentUser?.id ?? currentUser?.Id,
-                  ).toLowerCase();
+                const editable = isAppointmentOwner(appointment, currentUser);
+                const owners = getOwners(appointment);
                 return (
                   <button
                     type="button"
                     key={appointment.id}
-                    className={styles.appointment}
+                    className={`${styles.appointment} ${isJointAppointment(appointment) ? styles.joint : ""}`}
                     style={{
-                      "--appointment-color": appointment.createdByColor,
+                      "--appointment-color": owners[0]?.color ?? appointment.createdByColor,
+                      ...appointmentJointStyle(appointment),
                     }}
                     onClick={(event) => {
                       event.stopPropagation();
                       openEdit(appointment);
                     }}
-                    title={
-                      editable
-                        ? "Uredi termin"
-                        : "Termin drugog korisnika"
-                    }
+                    title={appointmentTooltip(appointment, editable)}
                   >
                     <span className={styles.time}>
                       {localTime(appointment.startAt)}
@@ -895,7 +1022,8 @@ export default function SchedulePage() {
                         : ""}
                     </span>
                     <strong>{appointment.title}</strong>
-                    <small>{appointment.createdByName}</small>
+                    <small>{ownerCaption(appointment)}</small>
+                    <OwnerBadges appointment={appointment} />
                   </button>
                 );
               })}
@@ -1040,23 +1168,39 @@ export default function SchedulePage() {
               </div>
               {showPending ? (
                 <div className={styles.pendingList}>
-                  {pendingAppointments.map((appointment) => (
-                    <button
-                      type="button"
-                      key={appointment.id}
-                      className={styles.pendingItem}
-                      style={{ "--pending-color": appointment.createdByColor }}
-                      onClick={() => openEdit(appointment)}
-                    >
-                      <strong>{appointment.title}</strong>
-                      {appointment.notes ? (
-                        <span className={styles.pendingNotes}>
-                          {appointment.notes}
-                        </span>
-                      ) : null}
-                      <small>Dodao/la: {appointment.createdByName}</small>
-                    </button>
-                  ))}
+                  {pendingAppointments.map((appointment) => {
+                    const owners = getOwners(appointment);
+                    return (
+                      <button
+                        type="button"
+                        key={appointment.id}
+                        className={`${styles.pendingItem} ${isJointAppointment(appointment) ? styles.joint : ""}`}
+                        style={{
+                          "--pending-color": owners[0]?.color ?? appointment.createdByColor,
+                          ...appointmentJointStyle(appointment),
+                        }}
+                        onClick={() => openEdit(appointment)}
+                        title={
+                          isJointAppointment(appointment)
+                            ? `Zajednički termin na čekanju: ${ownerNamesLabel(appointment)}`
+                            : undefined
+                        }
+                      >
+                        <strong>{appointment.title}</strong>
+                        {appointment.notes ? (
+                          <span className={styles.pendingNotes}>
+                            {appointment.notes}
+                          </span>
+                        ) : null}
+                        <small>
+                          {isJointAppointment(appointment)
+                            ? `Zajednički: ${ownerNamesLabel(appointment)}`
+                            : `Dodao/la: ${appointment.createdByName}`}
+                        </small>
+                        <OwnerBadges appointment={appointment} />
+                      </button>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
@@ -1285,7 +1429,7 @@ export default function SchedulePage() {
                   onClick={openOwnerTransfer}
                   disabled={saving}
                 >
-                  Promijeni vlasnika
+                  Uredi vlasnike
                 </button>
               ) : null}
               {form.id && !form.isPending && !form.readOnly ? (
@@ -1378,7 +1522,7 @@ export default function SchedulePage() {
             aria-labelledby="transfer-owner-title"
           >
             <div className={styles.transferHeader}>
-              <h2 id="transfer-owner-title">Promijeni vlasnika termina</h2>
+              <h2 id="transfer-owner-title">Vlasnici termina</h2>
               <button
                 type="button"
                 className={styles.transferClose}
@@ -1390,35 +1534,35 @@ export default function SchedulePage() {
               </button>
             </div>
             <p className={styles.transferDescription}>
-              Odaberite Ownera ili Workera koji preuzima termin:{" "}
-              <strong>{ownerTransfer.title}</strong>
+              Odaberite jednog ili više Ownera ili Workera koji dijele ovaj
+              termin: <strong>{ownerTransfer.title}</strong>
             </p>
             {loadingOwnerTransfer ? (
               <div className={styles.notice}>Učitavanje korisnika...</div>
             ) : (
               <div
                 className={styles.ownerList}
-                role="radiogroup"
-                aria-label="Novi vlasnik termina"
+                role="group"
+                aria-label="Vlasnici termina"
               >
                 {ownerTransfer.candidates.map((candidate) => (
                   <label key={candidate.id} className={styles.ownerOption}>
                     <input
-                      type="radio"
+                      type="checkbox"
                       name="appointment-owner"
                       value={candidate.id}
-                      checked={
-                        ownerTransfer.ownerUserId === String(candidate.id)
-                      }
-                      onChange={(event) =>
-                        setOwnerTransfer({
-                          ...ownerTransfer,
-                          ownerUserId: event.target.value,
-                        })
-                      }
+                      checked={ownerTransfer.ownerUserIds.includes(
+                        String(candidate.id),
+                      )}
+                      onChange={() => toggleOwnerCandidate(candidate.id)}
                       disabled={savingOwnerTransfer}
                     />
                     <span>
+                      <span
+                        className={styles.ownerColorDot}
+                        style={{ backgroundColor: candidate.color }}
+                        aria-hidden="true"
+                      />
                       {candidate.firstName} {candidate.lastName}
                     </span>
                     <small>{candidate.role}</small>
@@ -1445,7 +1589,7 @@ export default function SchedulePage() {
                 disabled={
                   loadingOwnerTransfer ||
                   savingOwnerTransfer ||
-                  !ownerTransfer.ownerUserId
+                  !ownerTransfer.ownerUserIds?.length
                 }
               >
                 {savingOwnerTransfer ? "Spremanje..." : "Potvrdi promjenu"}

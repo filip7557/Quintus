@@ -11,6 +11,7 @@ namespace Quintus.Common
         public Guid CreatedByUserId { get; set; }
         public string CreatedByName { get; set; } = string.Empty;
         public string CreatedByColor { get; set; } = "#91120c";
+        public List<AppointmentOwnerResponse> Owners { get; set; } = new();
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
