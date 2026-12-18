@@ -10,6 +10,7 @@ namespace Quintus.Model.Entities
         public string? Notes { get; set; }
         public Guid CreatedByUserId { get; set; }
         public User CreatedByUser { get; set; } = null!;
+        public List<AppointmentOwner> Owners { get; set; } = new();
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }

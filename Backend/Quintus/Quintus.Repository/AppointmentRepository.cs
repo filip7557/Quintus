@@ -18,6 +18,7 @@ namespace Quintus.Repository
         {
             return _context.Appointments
                 .Include(appointment => appointment.CreatedByUser)
+                .Include(appointment => appointment.Owners).ThenInclude(owner => owner.User)
                 .Where(appointment => appointment.StartAt != null && appointment.StartAt < weekEnd &&
                     (
                         (appointment.RepeatUntil == null && (appointment.EndAt == null || appointment.EndAt > weekStart)) ||
@@ -31,6 +32,7 @@ namespace Quintus.Repository
         {
             return _context.Appointments
                 .Include(appointment => appointment.CreatedByUser)
+                .Include(appointment => appointment.Owners).ThenInclude(owner => owner.User)
                 .Where(appointment => appointment.StartAt == null)
                 .OrderBy(appointment => appointment.CreatedAt)
                 .ToListAsync();
@@ -40,6 +42,7 @@ namespace Quintus.Repository
         {
             return _context.Appointments
                 .Include(appointment => appointment.CreatedByUser)
+                .Include(appointment => appointment.Owners).ThenInclude(owner => owner.User)
                 .FirstOrDefaultAsync(appointment => appointment.Id == appointmentId);
         }
 
@@ -61,6 +64,46 @@ namespace Quintus.Repository
         {
             _context.Appointments.Remove(appointment);
             return await _context.SaveChangesAsync() > 0;
+        }
+
+        public async Task AddOwnerAsync(Guid appointmentId, Guid userId)
+        {
+            var alreadyOwner = await _context.AppointmentOwners
+                .AnyAsync(owner => owner.AppointmentId == appointmentId && owner.UserId == userId);
+            if (alreadyOwner)
+                return;
+
+            _context.AppointmentOwners.Add(new AppointmentOwner
+            {
+                AppointmentId = appointmentId,
+                UserId = userId,
+                AssignedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task SetOwnersAsync(Guid appointmentId, List<Guid> ownerUserIds)
+        {
+            var existing = await _context.AppointmentOwners
+                .Where(owner => owner.AppointmentId == appointmentId)
+                .ToListAsync();
+
+            var toRemove = existing.Where(owner => !ownerUserIds.Contains(owner.UserId)).ToList();
+            _context.AppointmentOwners.RemoveRange(toRemove);
+
+            var existingUserIds = existing.Select(owner => owner.UserId).ToHashSet();
+            var toAdd = ownerUserIds
+                .Where(userId => !existingUserIds.Contains(userId))
+                .Select(userId => new AppointmentOwner
+                {
+                    AppointmentId = appointmentId,
+                    UserId = userId,
+                    AssignedAt = DateTime.UtcNow
+                })
+                .ToList();
+            _context.AppointmentOwners.AddRange(toAdd);
+
+            await _context.SaveChangesAsync();
         }
     }
 }

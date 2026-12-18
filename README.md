@@ -18,8 +18,9 @@ Aplikacija primarno služi kao **digitalna vizitka i prezentacija usluga**, ali 
 - 📄 **Generiranje PDF-a:** Automatsko pretvaranje ponuda u profesionalni PDF format spreman za slanje klijentu ili ispis.
 - 📧 **Automatska dostava:** Slanje kreiranih PDF ponuda klijentu putem e-maila direktno iz sustava.
 - 👥 **Upravljanje korisnicima (Novo!):** Pregled svih registriranih korisnika uz pretragu, filtriranje po ulozi i straniciranje. Admin može dodijeliti bilo koju ulogu, dok Owner može dodijeliti samo uloge Worker i User. Admin i Owner mogu postaviti i boju kojom se korisnik prikazuje u rasporedu.
-- 📅 **Raspored (Novo!):** Mjesečni prikaz termina dostupan Adminima, Ownerima i Workerima. Novi termini se boje prema boji korisnika koji ih je kreirao, a svaki korisnik može uređivati samo svoje termine (Admin dodatno može brisati bilo koji termin).
-- ⏳ **Termini na čekanju (Novo!):** Termin se može kreirati i bez datuma i vremena te ostaje na čekanju dok ga netko od Admina, Ownera ili Workera ne dovrši unosom datuma i vremena. Nakon dovršetka, termin postaje vlasništvo korisnika koji ga je dovršio.
+- 📅 **Raspored (Novo!):** Mjesečni prikaz termina dostupan Adminima, Ownerima i Workerima. Svaki termin ima jednog ili više vlasnika i svaki vlasnik može uređivati svoje termine (Admin i Owner mogu uređivati i brisati sve termine).
+- 🤝 **Zajednički termini (Novo!):** Admin i Owner mogu terminu dodijeliti više vlasnika (samo Owneri i Workeri). Zajednički termin prikazuje se kao prijelaz boja svih vlasnika s kružnim oznakama njihovih inicijala, a naziv ispod termina sadrži sva imena („Zajednički: …“).
+- ⏳ **Termini na čekanju (Novo!):** Termin se može kreirati i bez datuma i vremena te ostaje na čekanju dok ga netko od Admina, Ownera ili Workera ne dovrši unosom datuma i vremena. Nakon dovršetka, korisnik koji ga je dovršio postaje dodatni vlasnik termina.
 
 ---
 
@@ -48,6 +49,10 @@ Galeriju otvorite odabirom **Račun > Galerija projekata**. Dostupna je administ
 - **Uređivanje i brisanje:** Podatke promijenite odabirom **Uredi**. Možete obrisati pojedinu fotografiju ili cijeli projekt. Brisanjem projekta brišu se i sve njegove fotografije, a brisanje nije moguće poništiti.
 
 **Privatnost:** Galerija je dostupna samo navedenim korisnicima, ali izravnu poveznicu na fotografiju može otvoriti svatko tko je ima. Nemojte dijeliti takve poveznice ako fotografije sadrže privatne podatke.
+
+## Zajednički termini u rasporedu
+
+Termin može imati više vlasnika. Administrator ili vlasnik otvori termin i odabere **Uredi vlasnike**, zatim označi jednog ili više korisnika s ulogom Owner ili Worker. Termin s više vlasnika prikazuje se kao traka s bojom svakog vlasnika te kružne oznake s inicijalima; pritiskom na termin (naslovnica) vidi se popis svih vlasnika. Svaki vlasnik može uređivati i brisati zajednički termin.
 
 ## Obavijesti o rasporedu
 

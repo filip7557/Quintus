@@ -40,9 +40,9 @@ export async function updateAppointment(id, data) {
   }
 }
 
-export async function transferAppointmentOwner(id, ownerUserId) {
+export async function updateAppointmentOwners(id, ownerUserIds) {
   try {
-    return await api.put(`/Appointment/${encodeURIComponent(id)}/owner`, { ownerUserId });
+    return await api.put(`/Appointment/${encodeURIComponent(id)}/owners`, { ownerUserIds });
   } catch (error) {
     return error.response;
   }
