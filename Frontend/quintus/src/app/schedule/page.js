@@ -268,6 +268,25 @@ function appointmentTooltip(appointment, editable) {
   return editable ? "Uredi termin" : "Termin drugog korisnika";
 }
 
+// Extracts a human-readable message from an axios error response: plain-string
+// bodies (BadRequest("...") on the API), { message } JSON, or ProblemDetails
+// ({ title, errors }). Falls back to the given text plus the HTTP status so the
+// real failure (e.g. 404 when the backend lacks the route) is visible in the UI.
+function apiErrorMessage(response, fallback) {
+  const data = response?.data;
+  const status = response?.status;
+  const suffix = status ? ' (HTTP ' + status + ')' : '';
+  if (typeof data === 'string' && data.trim()) return data.trim() + suffix;
+  if (typeof data?.message === 'string' && data.message.trim()) return data.message.trim() + suffix;
+  if (typeof data?.title === 'string' && data.title.trim()) {
+    const details = data.errors
+      ? Object.values(data.errors).flat().filter(Boolean).join(' ')
+      : '';
+    return (details ? data.title + ' ' + details : data.title) + suffix;
+  }
+  return fallback + suffix;
+}
+
 function occursOnDay(appointment, dayKey) {
   const start = dateTimeValue(appointment.startAt);
   if (!start) return false;
@@ -400,7 +419,7 @@ export default function SchedulePage() {
     } else {
       setAppointments([]);
       setError(
-        rangeResponse?.data?.message || "Greška pri dohvaćanju rasporeda.",
+        apiErrorMessage(rangeResponse, "Greška pri dohvaćanju rasporeda."),
       );
     }
     if (pendingResponse?.status >= 200 && pendingResponse.status < 300) {
@@ -530,12 +549,12 @@ export default function SchedulePage() {
       const configResponse = await getPushConfig();
       const publicKey = configResponse?.data?.publicKey ?? configResponse?.data?.PublicKey;
       if (configResponse?.status < 200 || configResponse.status >= 300 || !publicKey)
-        throw new Error(configResponse?.data?.message || "Web Push nije konfiguriran.");
+        throw new Error(apiErrorMessage(configResponse, "Web Push nije konfiguriran."));
 
       const subscription = await createBrowserPushSubscription(publicKey);
       const response = await savePushSubscription(subscription, defaultPushPreferences);
       if (response?.status < 200 || response.status >= 300)
-        throw new Error(response?.data?.message || "Spremanje obavijesti nije uspjelo.");
+        throw new Error(apiErrorMessage(response, "Spremanje obavijesti nije uspjelo."));
 
       setPushPreferences(normalizePushPreferences(response.data));
     } catch (pushException) {
@@ -556,7 +575,7 @@ export default function SchedulePage() {
     const response = await updatePushPreferences(updated.endpoint, updated);
     if (response?.status !== 204) {
       setPushPreferences(previous);
-      setPushError(response?.data?.message || "Spremanje obavijesti nije uspjelo.");
+      setPushError(apiErrorMessage(response, "Spremanje obavijesti nije uspjelo."));
     }
     setPushSaving(false);
   };
@@ -641,7 +660,7 @@ export default function SchedulePage() {
       setForm(null);
     } else {
       setConfirmingDelete(false);
-      setError(response?.data?.message || "Greška pri brisanju termina.");
+      setError(apiErrorMessage(response, "Greška pri brisanju termina."));
     }
     setSaving(false);
   };
@@ -662,7 +681,7 @@ export default function SchedulePage() {
       applyAppointmentUpdate(response.data);
       setForm(null);
     } else {
-      setError(response?.data?.message || "Greška pri resetiranju termina.");
+      setError(apiErrorMessage(response, "Greška pri resetiranju termina."));
     }
     setSaving(false);
   };
@@ -701,7 +720,7 @@ export default function SchedulePage() {
       );
     } else {
       setOwnerTransfer(null);
-      setError(response?.data?.message || "Greška pri dohvaćanju korisnika.");
+      setError(apiErrorMessage(response, "Greška pri dohvaćanju korisnika."));
     }
     setLoadingOwnerTransfer(false);
   };
@@ -738,7 +757,7 @@ export default function SchedulePage() {
     } else {
       setOwnerTransfer(null);
       setError(
-        response?.data?.message || "Greška pri promjeni vlasnika termina.",
+        apiErrorMessage(response, "Greška pri promjeni vlasnika termina."),
       );
     }
     setSavingOwnerTransfer(false);
@@ -823,7 +842,7 @@ export default function SchedulePage() {
         setMonth(new Date(startDate.getFullYear(), startDate.getMonth(), 1));
       }
     } else {
-      setError(response?.data?.message || "Greška pri spremanju termina.");
+      setError(apiErrorMessage(response, "Greška pri spremanju termina."));
     }
     setSaving(false);
   };

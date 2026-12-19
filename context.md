@@ -2,7 +2,7 @@
 
 > **Working agreement:** read this file at the start of every task in this repo, and update it whenever we change something (features, conventions, structure, workflow). Keep it current — it is the project's memory.
 
-Last updated: 2026-06 — added multi-owner ("joint") schedule terms + e2e screenshot verification (branch `feature/multiple-owners-for-schedule-terms`). Read this first when starting work in this repo.
+Last updated: 2026-06 — joint schedule terms + prod-404 diagnosis (branch `feature/multiple-owners-for-schedule-terms`). Read this first when starting work in this repo.
 
 ## 1. What this project is
 
@@ -157,6 +157,9 @@ No screenshot tooling is exposed by the browser plugin (only `browser.open`), so
 - **Gallery** (`/projects`): shared projects with photos (multi-upload, 20 MB each, retry failed ones), lightbox with arrows/swipe, edit/delete (cascade), direct image links are public if the URL is known.
 
 ## 11. Gotchas / things to preserve
+
+- **Prod 404 on `PUT /api/Appointment/{id}/owners` = backend container is not running this branch** (frontend can be new while backend is old — the route then 404s for old AND new appointments). Verified: on this branch the same call returns 204 for both migration-backfilled ("old") and newly created appointments; error cases are 400 (role/validation, plain-string or ProblemDetails body), 404 (unknown appointment), 403 (non Admin/Owner). Redeploy = rebuild the backend image from the feature branch (`docker compose build backend && docker compose up -d backend`); migration `AddAppointmentOwners` + backfill apply automatically on startup via `MigrateAsync()`.
+- **API error bodies are inconsistent**: some endpoints return plain strings (`BadRequest(ex.Message)`), `[ApiController]` validation returns ProblemDetails `{title, errors}`, 404s return ProblemDetails/empty. The schedule page therefore uses `apiErrorMessage(response, fallback)` (in `schedule/page.js`) which handles string / `{message}` / ProblemDetails and appends ` (HTTP <status>)` — use this pattern for any new `data?.message` reads so failures are diagnosable in the UI.
 
 - Croatian user-facing text everywhere (API messages, validation, emails, toasts, UI labels).
 - All timestamps UTC; frontend converts for display.
